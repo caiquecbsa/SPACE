@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Construção 3D - Estação Espacial Modular (Com Salvamento)</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Orbitron', monospace;
+        }
+        .ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0, 5, 15, 0.8);
+            backdrop-filter: blur(8px);
+            border-radius: 20px;
+            padding: 12px 24px;
+            color: #c0e0ff;
+            border: 1px solid rgba(0, 255, 255, 0.5);
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        .stats {
+            display: flex;
+            gap: 25px;
+            background: #071a2baa;
+            padding: 8px 20px;
+            border-radius: 40px;
+            pointer-events: auto;
+        }
+        .stats span {
+            color: #ffd966;
+            font-size: 1.6rem;
+            font-weight: 800;
+            margin-left: 8px;
+            text-shadow: 0 0 5px #00aaff;
+        }
+        .shop {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(8, 18, 28, 0.9);
+            backdrop-filter: blur(12px);
+            border-radius: 28px;
+            padding: 16px 20px;
+            border: 1px solid #2f86eb;
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 16px;
+            pointer-events: auto;
+            font-family: monospace;
+        }
+        .module-card {
+            background: #0f212fcc;
+            border-radius: 1.5rem;
+            padding: 10px 18px;
+            text-align: center;
+            min-width: 130px;
+            transition: 0.2s;
+            border: 1px solid #3bc0fc;
+            cursor: pointer;
+        }
+        .module-card:hover {
+            transform: translateY(-5px);
+            background: #1a405a;
+            border-color: #ffcc66;
+        }
+        .module-emoji { font-size: 2rem; }
+        .module-name { font-weight: bold; margin: 5px 0; }
+        .module-stats { font-size: 0.75rem; color: #bbf0ff; }
+        .module-price {
+            background: #010d1c;
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 30px;
+            margin: 8px 0;
+            font-weight: bold;
+            color: #ffaa44;
+        }
+        button {
+            background: linear-gradient(135deg, #1f6392, #0b3550);
+            border: none;
+            font-family: inherit;
+            font-weight: bold;
+            padding: 6px 14px;
+            border-radius: 2rem;
+            color: white;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 6px;
+        }
+        button:active { transform: translateY(2px); }
+        .badge {
+            font-size: 0.7rem;
+            background: #0a2f44;
+            border-radius: 20px;
+            padding: 2px 8px;
+            display: inline-block;
+        }
+        .control-buttons {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 20;
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .control-buttons button {
+            width: auto;
+            padding: 8px 16px;
+            background: #1e3a5f;
+            box-shadow: 0 2px 8px black;
+            font-size: 0.9rem;
+        }
+        .save-indicator {
+            position: absolute;
+            top: 100px;
+            right: 20px;
+            background: #2c5a2eaa;
+            backdrop-filter: blur(4px);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            color: #aaffaa;
+            pointer-events: none;
+            z-index: 15;
+            transition: opacity 0.3s;
+        }
+        @media (max-width: 700px) {
+            .module-card { min-width: 100px; padding: 6px 12px; }
+            .stats span { font-size: 1.2rem; }
+            .control-buttons button { padding: 4px 10px; font-size: 0.7rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="ui-panel">
+        <div class="stats">🪙 CRÉDITOS: <span id="creditsAmount">0</span></div>
+        <div class="stats">⚡ RENDA/SEG: <span id="incomePerSec">0</span></div>
+        <div class="stats">🧩 MÓDULOS: <span id="totalModules">0</span></div>
+    </div>
+    <div class="shop" id="shopContainer"></div>
+    <div class="control-buttons">
+        <button id="resetBtn">🔄 RESETAR ESTAÇÃO</button>
+        <button id="saveBtn">💾 SALVAR MANUAL</button>
+    </div>
+    <div id="saveIndicator" class="save-indicator" style="opacity:0;">✅ Salvo!</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ========== DEFINIÇÃO DOS MÓDULOS ==========
+        const MODULE_TYPES = [
+            { id: "solar", name: "Painel Solar", emoji: "☀️", production: 2, baseCost: 15, color: 0xf5b042 },
+            { id: "hab", name: "Habitação", emoji: "🏠", production: 3, baseCost: 25, color: 0x6fbf4c },
+            { id: "lab", name: "Laboratório", emoji: "🔬", production: 5, baseCost: 40, color: 0x4c9aff },
+            { id: "dock", name: "Porto Atracagem", emoji: "🚀", production: 1, baseCost: 10, color: 0xb87cff }
+        ];
+
+        // Estado do jogo
+        let credits = 80;
+        let totalProduction = 1;
+        let moduleCounts = { solar: 0, hab: 0, lab: 0, dock: 0 };
+        let modulesList = [];      // { typeId, group, slotIndex }
+        
+        // Slots radiais
+        let slots = [];            // { position, occupied, moduleData, ring }
+        let nextSlotIndex = 0;
+        
+        // Parâmetros visuais
+        const CORE_RADIUS = 1.2;
+        const FIRST_RING_RADIUS = 2.8;
+        const RING_STEP = 1.5;
+        const SLOTS_PER_RING = [6, 8, 10, 12];
+        
+        // ========== SETUP THREE.JS ==========
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030318);
+        scene.fog = new THREE.FogExp2(0x030318, 0.008);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(8, 5, 10);
+        camera.lookAt(0, 0, 0);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+        
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.target.set(0, 0.5, 0);
+        
+        // Luzes realistas
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        mainLight.position.set(5, 10, 7);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0x4466cc, 0.5);
+        fillLight.position.set(-2, 3, 4);
+        scene.add(fillLight);
+        const backLight = new THREE.PointLight(0xffaa66, 0.3);
+        backLight.position.set(0, 2, -5);
+        scene.add(backLight);
+        
+        // Estrelas
+        const starGeometry = new THREE.BufferGeometry();
+        const starCount = 1800;
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            starPositions[i*3] = (Math.random() - 0.5) * 600;
+            starPositions[i*3+1] = (Math.random() - 0.5) * 300;
+            starPositions[i*3+2] = (Math.random() - 0.5) * 150 - 50;
+        }
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true });
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+        
+        // ========== NÚCLEO DA ESTAÇÃO ==========
+        const coreGroup = new THREE.Group();
+        const coreMat = new THREE.MeshStandardMaterial({ color: 0x88aacc, metalness: 0.85, roughness: 0.35 });
+        const coreSphere = new THREE.Mesh(new THREE.SphereGeometry(CORE_RADIUS, 64, 64), coreMat);
+        coreSphere.castShadow = true;
+        coreGroup.add(coreSphere);
+        
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0xccaa77, metalness: 0.7 });
+        const outerRing = new THREE.Mesh(new THREE.TorusGeometry(CORE_RADIUS + 0.12, 0.08, 32, 100), ringMat);
+        outerRing.rotation.x = Math.PI / 2;
+        coreGroup.add(outerRing);
+        
+        const ringVertical = new THREE.Mesh(new THREE.TorusGeometry(CORE_RADIUS + 0.12, 0.08, 32, 100), ringMat);
+        ringVertical.rotation.z = Math.PI / 2;
+        coreGroup.add(ringVertical);
+        
+        const glowMat = new THREE.MeshStandardMaterial({ color: 0x3399ff, emissive: 0x2266aa, emissiveIntensity: 0.6 });
+        const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(0.45, 32, 32), glowMat);
+        coreGroup.add(coreGlow);
+        scene.add(coreGroup);
+        
+        // ========== CRIAÇÃO DOS SLOTS (POSIÇÕES) ==========
+        function buildSlots() {
+            slots = [];
+            let radius = FIRST_RING_RADIUS;
+            for (let ringIdx = 0; ringIdx < SLOTS_PER_RING.length; ringIdx++) {
+                const numSlots = SLOTS_PER_RING[ringIdx];
+                const angleStep = (Math.PI * 2) / numSlots;
+                for (let i = 0; i < numSlots; i++) {
+                    const angle = angleStep * i + (ringIdx * 0.3);
+                    const x = Math.cos(angle) * radius;
+                    const z = Math.sin(angle) * radius;
+                    const y = Math.sin(angle * 2) * 0.1 + (ringIdx * 0.05);
+                    slots.push({ position: new THREE.Vector3(x, y, z), occupied: false, moduleData: null, ring: ringIdx });
+                }
+                radius += RING_STEP;
+            }
+        }
+        buildSlots();
+        
+        // Marcadores visuais dos slots (translúcidos)
+        let slotMarkers = [];
+        function createSlotMarkers() {
+            // remove antigos
+            slotMarkers.forEach(m => scene.remove(m));
+            slotMarkers = [];
+            const markerMat = new THREE.MeshStandardMaterial({ color: 0x88aaff, emissive: 0x224466, transparent: true, opacity: 0.3 });
+            slots.forEach((slot, idx) => {
+                const marker = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), markerMat);
+                marker.position.copy(slot.position);
+                scene.add(marker);
+                slotMarkers.push(marker);
+                if (slot.occupied) marker.visible = false;
+                else marker.visible = true;
+            });
+        }
+        createSlotMarkers();
+        
+        // ========== FUNÇÕES DE CRIAÇÃO DE MÓDULOS 3D ==========
+        function createModule3D(typeId, colorHex) {
+            const group = new THREE.Group();
+            const matBody = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.65, roughness: 0.3 });
+            const matDetail = new THREE.MeshStandardMaterial({ color: 0xccccdd, metalness: 0.8 });
+            
+            switch (typeId) {
+                case 'solar':
+                    const panelBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.8), matBody);
+                    panelBase.castShadow = true;
+                    group.add(panelBase);
+                    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.6), matDetail);
+                    leftWing.position.set(-0.75, 0, 0);
+                    const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.6), matDetail);
+                    rightWing.position.set(0.75, 0, 0);
+                    group.add(leftWing, rightWing);
+                    const cellMat = new THREE.MeshStandardMaterial({ color: 0x2266aa, emissive: 0x004466 });
+                    for (let i = -0.5; i <= 0.5; i+=0.5) {
+                        const cell = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.5), cellMat);
+                        cell.position.set(i, 0.07, 0);
+                        group.add(cell);
+                    }
+                    break;
+                case 'hab':
+                    const habCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.1, 24), matBody);
+                    habCyl.castShadow = true;
+                    group.add(habCyl);
+                    const ringHab = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 16, 40), matDetail);
+                    ringHab.rotation.x = Math.PI/2;
+                    ringHab.position.y = 0.4;
+                    group.add(ringHab);
+                    const windowMat = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x224466 });
+                    for (let ang = 0; ang < Math.PI*2; ang += Math.PI/3) {
+                        const win = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), windowMat);
+                        win.position.set(Math.cos(ang)*0.7, 0.1, Math.sin(ang)*0.7);
+                        group.add(win);
+                    }
+                    break;
+                case 'lab':
+                    const labBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), matBody);
+                    labBox.castShadow = true;
+                    group.add(labBox);
+                    const sphereLab = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 24), new THREE.MeshStandardMaterial({ color: 0x77aaff, metalness: 0.9 }));
+                    sphereLab.position.set(0, 0.5, 0);
+                    group.add(sphereLab);
+                    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 0.8, 6), matDetail);
+                    antenna.position.set(0, 0.95, 0);
+                    group.add(antenna);
+                    break;
+                case 'dock':
+                    const dockBase = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 8), matBody);
+                    dockBase.castShadow = true;
+                    group.add(dockBase);
+                    const dockRing = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.07, 16, 40), matDetail);
+                    dockRing.rotation.x = Math.PI/2;
+                    dockRing.position.y = 0.2;
+                    group.add(dockRing);
+                    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.2), matDetail);
+                    arm.position.set(0.9, 0, 0);
+                    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.2), matDetail);
+                    arm2.position.set(-0.9, 0, 0);
+                    group.add(arm, arm2);
+                    break;
+                default:
+                    group.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.6), matBody));
+            }
+            return group;
+        }
+        
+        // ========== LÓGICA DO JOGO ==========
+        function getDynamicPrice(typeId) {
+            const mod = MODULE_TYPES.find(m => m.id === typeId);
+            const qty = moduleCounts[typeId] || 0;
+            return Math.floor(mod.baseCost * (1 + qty * 0.6));
+        }
+        
+        function recalcProduction() {
+            let prod = 1; // núcleo
+            for (let mod of modulesList) {
+                const m = MODULE_TYPES.find(t => t.id === mod.typeId);
+                if (m) prod += m.production;
+            }
+            totalProduction = prod;
+            document.getElementById("incomePerSec").innerText = totalProduction;
+        }
+        
+        function updateStatsUI() {
+            document.getElementById("creditsAmount").innerText = Math.floor(credits);
+            document.getElementById("totalModules").innerText = modulesList.length;
+        }
+        
+        function renderShop() {
+            const container = document.getElementById("shopContainer");
+            container.innerHTML = "";
+            MODULE_TYPES.forEach(mod => {
+                const qty = moduleCounts[mod.id] || 0;
+                const price = getDynamicPrice(mod.id);
+                const card = document.createElement("div");
+                card.className = "module-card";
+                card.innerHTML = `
+                    <div class="module-emoji">${mod.emoji}</div>
+                    <div class="module-name">${mod.name}</div>
+                    <div class="module-stats">+${mod.production} créditos/seg</div>
+                    <div class="module-price">💰 ${price} 🪙</div>
+                    <div><span class="badge">🔧 ${qty} instalado(s)</span></div>
+                    <button class="buy-btn">COMPRAR</button>
+                `;
+                const btn = card.querySelector(".buy-btn");
+                btn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    buyModule(mod.id);
+                });
+                container.appendChild(card);
+            });
+        }
+        
+        function placeModuleAtSlot(typeId, slotIndex) {
+            if (slotIndex >= slots.length) return false;
+            const slot = slots[slotIndex];
+            if (slot.occupied) return false;
+            
+            const modDef = MODULE_TYPES.find(m => m.id === typeId);
+            if (!modDef) return false;
+            
+            const moduleGroup = createModule3D(typeId, modDef.color);
+            moduleGroup.position.copy(slot.position);
+            const dirToCenter = new THREE.Vector3().subVectors(moduleGroup.position, new THREE.Vector3(0,0,0)).normalize();
+            moduleGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirToCenter);
+            moduleGroup.rotateZ(Math.sin(slot.position.x) * 0.5);
+            scene.add(moduleGroup);
+            
+            slot.occupied = true;
+            slot.moduleData = { typeId, group: moduleGroup };
+            modulesList.push({ typeId, group: moduleGroup, slotIndex });
+            moduleCounts[typeId]++;
+            
+            if (slotMarkers[slotIndex]) slotMarkers[slotIndex].visible = false;
+            return true;
+        }
+        
+        function buyModule(typeId) {
+            const modDef = MODULE_TYPES.find(m => m.id === typeId);
+            if (!modDef) return;
+            const price = getDynamicPrice(typeId);
+            if (credits < price) {
+                alert(`❌ Créditos insuficientes! Preço: ${price}`);
+                return;
+            }
+            // Encontra o próximo slot livre
+            let slotIdx = -1;
+            for (let i = 0; i < slots.length; i++) {
+                if (!slots[i].occupied) {
+                    slotIdx = i;
+                    break;
+                }
+            }
+            if (slotIdx === -1) {
+                alert("🚀 Estação atingiu capacidade máxima! Não é possível expandir mais.");
+                return;
+            }
+            
+            const success = placeModuleAtSlot(typeId, slotIdx);
+            if (success) {
+                credits -= price;
+                recalcProduction();
+                updateStatsUI();
+                renderShop();
+                saveGame(); // auto-save após compra
+                showSaveIndicator();
+            } else {
+                alert("Falha ao instalar módulo.");
+            }
+        }
+        
+        // ========== SALVAMENTO E CARREGAMENTO ==========
+        const SAVE_KEY = "spaceStationSave";
+        
+        function saveGame() {
+            const saveData = {
+                version: 1,
+                credits: credits,
+                modules: modulesList.map(m => ({ typeId: m.typeId, slotIndex: m.slotIndex })),
+                // também podemos salvar o nextSlotIndex, mas ele é derivado do estado dos slots
+                // mas para segurança, salvamos os módulos apenas
+            };
+            localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+        }
+        
+        function loadGame() {
+            const raw = localStorage.getItem(SAVE_KEY);
+            if (!raw) return false;
+            try {
+                const data = JSON.parse(raw);
+                if (data.version !== 1) return false;
+                
+                // Limpar estado atual (remover todos os módulos 3D)
+                for (let mod of modulesList) {
+                    scene.remove(mod.group);
+                }
+                // Reset arrays
+                modulesList = [];
+                moduleCounts = { solar: 0, hab: 0, lab: 0, dock: 0 };
+                // Resetar slots
+                for (let i = 0; i < slots.length; i++) {
+                    slots[i].occupied = false;
+                    slots[i].moduleData = null;
+                }
+                // Resetar nextSlotIndex (será recalculado implicitamente)
+                // Restaurar créditos
+                credits = data.credits;
+                // Recriar módulos nos slots específicos
+                for (let mod of data.modules) {
+                    placeModuleAtSlot(mod.typeId, mod.slotIndex);
+                }
+                // Recalcular produção e UI
+                recalcProduction();
+                updateStatsUI();
+                renderShop();
+                // Atualizar visibilidade dos marcadores
+                for (let i = 0; i < slots.length; i++) {
+                    if (slotMarkers[i]) slotMarkers[i].visible = !slots[i].occupied;
+                }
+                return true;
+            } catch(e) {
+                console.warn("Erro ao carregar save", e);
+                return false;
+            }
+        }
+        
+        function resetGame() {
+            if (confirm("Tem certeza que deseja resetar toda a estação? Todo progresso será perdido.")) {
+                // Limpar tudo
+                for (let mod of modulesList) scene.remove(mod.group);
+                modulesList = [];
+                moduleCounts = { solar: 0, hab: 0, lab: 0, dock: 0 };
+                for (let i = 0; i < slots.length; i++) {
+                    slots[i].occupied = false;
+                    slots[i].moduleData = null;
+                }
+                credits = 80;
+                totalProduction = 1;
+                recalcProduction();
+                updateStatsUI();
+                renderShop();
+                for (let i = 0; i < slots.length; i++) {
+                    if (slotMarkers[i]) slotMarkers[i].visible = true;
+                }
+                saveGame(); // salva o reset
+                showSaveIndicator();
+            }
+        }
+        
+        function showSaveIndicator() {
+            const indicator = document.getElementById("saveIndicator");
+            indicator.style.opacity = "1";
+            setTimeout(() => { indicator.style.opacity = "0"; }, 1500);
+        }
+        
+        // ========== LOOP DE RENDA PASSIVA ==========
+        let lastTime = performance.now();
+        function incomeLoop(now) {
+            requestAnimationFrame(incomeLoop);
+            const delta = Math.min(0.1, (now - lastTime) / 1000);
+            lastTime = now;
+            if (delta > 0) {
+                credits += totalProduction * delta;
+                updateStatsUI();
+                // auto-save a cada 10 segundos para garantir (opcional)
+            }
+        }
+        requestAnimationFrame(incomeLoop);
+        
+        // Auto-save periódico a cada 30 segundos
+        setInterval(() => {
+            saveGame();
+            // não mostrar indicador para não incomodar
+        }, 30000);
+        
+        // ========== ANIMAÇÃO E RENDER ==========
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            stars.rotation.y += 0.0005;
+            stars.rotation.x += 0.0003;
+            renderer.render(scene, camera);
+        }
+        animate();
+        
+        // ========== EVENTOS UI ==========
+        document.getElementById("resetBtn").addEventListener("click", resetGame);
+        document.getElementById("saveBtn").addEventListener("click", () => {
+            saveGame();
+            showSaveIndicator();
+        });
+        
+        // ========== INICIALIZAÇÃO ==========
+        // Tenta carregar jogo salvo, senão inicia novo
+        const loaded = loadGame();
+        if (!loaded) {
+            // Jogo novo: garante estado inicial
+            credits = 80;
+            moduleCounts = { solar: 0, hab: 0, lab: 0, dock: 0 };
+            modulesList = [];
+            for (let i = 0; i < slots.length; i++) {
+                slots[i].occupied = false;
+                slots[i].moduleData = null;
+                if (slotMarkers[i]) slotMarkers[i].visible = true;
+            }
+            recalcProduction();
+            updateStatsUI();
+            renderShop();
+            saveGame(); // salva estado inicial
+        }
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Pequeno efeito de partículas orbitando
+        const particleCount = 600;
+        const particleGeo = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            const rad = 3 + Math.random() * 4;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            particlePositions[i*3] = rad * Math.sin(phi) * Math.cos(theta);
+            particlePositions[i*3+1] = rad * Math.sin(phi) * Math.sin(theta) * 0.5;
+            particlePositions[i*3+2] = rad * Math.cos(phi);
+        }
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        const particles = new THREE.Points(particleGeo, new THREE.PointsMaterial({ color: 0x88aaff, size: 0.04 }));
+        scene.add(particles);
+        
+        console.log("Jogo 3D com salvamento ativo! Clique nos botões para adicionar módulos.");
+    </script>
+</body>
+</html>
